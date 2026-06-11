@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Dashboard IoT para monitoramento de temperatura e umidade em tempo real com Arduino Uno e sensor DHT11">
+    <title>IoT Monitor — Temperatura & Umidade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        /* ── Reset & Base ─────────────────────────────────────────── */
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.6);
+            --bg-card-hover: rgba(17, 24, 39, 0.8);
+            --border-glass: rgba(255, 255, 255, 0.08);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --accent-purple: #a855f7;
+            --glow-blue: rgba(59, 130, 246, 0.3);
+            --glow-cyan: rgba(6, 182, 212, 0.2);
+            --gradient-warm: linear-gradient(135deg, #f43f5e, #f59e0b);
+            --gradient-cool: linear-gradient(135deg, #3b82f6, #06b6d4);
+            --gradient-nature: linear-gradient(135deg, #10b981, #06b6d4);
+            --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.4);
+            --shadow-glow: 0 0 40px rgba(59, 130, 246, 0.15);
+            --radius-lg: 20px;
+            --radius-md: 14px;
+            --radius-sm: 10px;
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ── Background Animated Orbs ─────────────────────────────── */
+        body::before,
+        body::after {
+            content: '';
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.15;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        body::before {
+            width: 600px;
+            height: 600px;
+            background: var(--accent-blue);
+            top: -200px;
+            right: -150px;
+            animation: floatOrb 20s ease-in-out infinite;
+        }
+
+        body::after {
+            width: 500px;
+            height: 500px;
+            background: var(--accent-purple);
+            bottom: -200px;
+            left: -100px;
+            animation: floatOrb 25s ease-in-out infinite reverse;
+        }
+
+        @keyframes floatOrb {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(50px, -80px) scale(1.1); }
+            66% { transform: translate(-30px, 60px) scale(0.95); }
+        }
+
+        /* ── Layout ───────────────────────────────────────────────── */
+        .app-container {
+            position: relative;
+            z-index: 1;
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 24px 20px 40px;
+        }
+
+        /* ── Header ───────────────────────────────────────────────── */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 32px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--gradient-cool);
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+        }
+
+        .header-title h1 {
+            font-size: 1.6rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.5px;
+        }
+
+        .header-title p {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-weight: 400;
+            margin-top: 2px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 18px;
+            border-radius: 50px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            transition: var(--transition);
+        }
+
+        .status-badge.online {
+            background: rgba(16, 185, 129, 0.12);
+            color: var(--accent-emerald);
+            border-color: rgba(16, 185, 129, 0.25);
+        }
+
+        .status-badge.simulation {
+            background: rgba(245, 158, 11, 0.12);
+            color: var(--accent-amber);
+            border-color: rgba(245, 158, 11, 0.25);
+        }
+
+        .status-badge.offline {
+            background: rgba(244, 63, 94, 0.12);
+            color: var(--accent-rose);
+            border-color: rgba(244, 63, 94, 0.25);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status-badge.online .status-dot { background: var(--accent-emerald); }
+        .status-badge.simulation .status-dot { background: var(--accent-amber); }
+        .status-badge.offline .status-dot { background: var(--accent-rose); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        /* ── Main Grid ────────────────────────────────────────────── */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto auto;
+            gap: 20px;
+        }
+
+        /* ── Glass Card Base ──────────────────────────────────────── */
+        .glass-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-lg);
+            padding: 28px;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-card:hover {
+            background: var(--bg-card-hover);
+            border-color: rgba(255, 255, 255, 0.12);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .glass-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+        }
+
+        .card-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-label .icon {
+            font-size: 1rem;
+        }
+
+        /* ── Hero Cards (Temperatura & Umidade) ───────────────────── */
+        .hero-temp {
+            grid-column: 1;
+        }
+
+        .hero-humid {
+            grid-column: 2;
+        }
+
+        .hero-value-wrapper {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .hero-value {
+            font-size: 4rem;
+            font-weight: 900;
+            line-height: 1;
+            letter-spacing: -3px;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .hero-temp .hero-value {
+            background: var(--gradient-warm);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-humid .hero-value {
+            background: var(--gradient-nature);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-unit {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        /* ── Gauge / Progress Ring ────────────────────────────────── */
+        .gauge-container {
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            margin-top: 8px;
+        }
+
+        .gauge-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .gauge-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .gauge-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 20px;
+            height: 100%;
+            border-radius: 4px;
+            filter: blur(6px);
+        }
+
+        .hero-temp .gauge-fill {
+            background: var(--gradient-warm);
+        }
+        .hero-temp .gauge-fill::after {
+            background: var(--accent-amber);
+        }
+
+        .hero-humid .gauge-fill {
+            background: var(--gradient-nature);
+        }
+        .hero-humid .gauge-fill::after {
+            background: var(--accent-cyan);
+        }
+
+        .gauge-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 6px;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* ── Faixa de Temperatura ─────────────────────────────────── */
+        .temp-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 14px;
+            border-radius: 50px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            margin-top: 12px;
+        }
+
+        .temp-status.frio {
+            background: rgba(59, 130, 246, 0.12);
+            color: var(--accent-blue);
+        }
+        .temp-status.confortavel {
+            background: rgba(16, 185, 129, 0.12);
+            color: var(--accent-emerald);
+        }
+        .temp-status.quente {
+            background: rgba(245, 158, 11, 0.12);
+            color: var(--accent-amber);
+        }
+        .temp-status.muito-quente {
+            background: rgba(244, 63, 94, 0.12);
+            color: var(--accent-rose);
+        }
+
+        /* ── Stats Row ────────────────────────────────────────────── */
+        .stats-row {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-md);
+            padding: 20px;
+            text-align: center;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+        }
+
+        .stat-icon {
+            font-size: 1.4rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            letter-spacing: -1px;
+            transition: all 0.5s ease;
+        }
+
+        .stat-label {
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 6px;
+        }
+
+        /* ── Chart Section ────────────────────────────────────────── */
+        .chart-section {
+            grid-column: 1 / -1;
+        }
+
+        .chart-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .chart-tabs {
+            display: flex;
+            gap: 4px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 10px;
+            padding: 4px;
+        }
+
+        .chart-tab {
+            padding: 7px 16px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: var(--transition);
+            border: none;
+            background: transparent;
+        }
+
+        .chart-tab:hover {
+            color: var(--text-secondary);
+        }
+
+        .chart-tab.active {
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--accent-blue);
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+
+        /* ── Last Update ──────────────────────────────────────────── */
+        .last-update {
+            grid-column: 1 / -1;
+            text-align: center;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            padding: 8px;
+        }
+
+        .last-update span {
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        /* ── Animations ───────────────────────────────────────────── */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .glass-card, .stat-card {
+            animation: fadeInUp 0.6s ease-out backwards;
+        }
+
+        .hero-temp { animation-delay: 0.1s; }
+        .hero-humid { animation-delay: 0.2s; }
+        .stats-row .stat-card:nth-child(1) { animation-delay: 0.25s; }
+        .stats-row .stat-card:nth-child(2) { animation-delay: 0.3s; }
+        .stats-row .stat-card:nth-child(3) { animation-delay: 0.35s; }
+        .stats-row .stat-card:nth-child(4) { animation-delay: 0.4s; }
+        .chart-section { animation-delay: 0.45s; }
+
+        .value-update {
+            animation: valueFlash 0.4s ease;
+        }
+
+        @keyframes valueFlash {
+            0% { filter: brightness(1); }
+            50% { filter: brightness(1.4); }
+            100% { filter: brightness(1); }
+        }
+
+        /* ── Responsive ───────────────────────────────────────────── */
+        @media (max-width: 768px) {
+            .app-container {
+                padding: 16px 12px 32px;
+            }
+
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+
+            .hero-temp, .hero-humid {
+                grid-column: 1;
+            }
+
+            .stats-row {
+                grid-column: 1;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 12px;
+            }
+
+            .chart-section {
+                grid-column: 1;
+            }
+
+            .hero-value {
+                font-size: 3rem;
+            }
+
+            .header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .chart-wrapper {
+                height: 220px;
+            }
+
+            .header-title h1 {
+                font-size: 1.3rem;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .stats-row {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .hero-value {
+                font-size: 2.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- ── Header ──────────────────────────────────────────── -->
+        <header class="header">
+            <div class="header-left">
+                <div class="logo-icon">🌡️</div>
+                <div class="header-title">
+                    <h1>IoT Monitor</h1>
+                    <p>Arduino Uno • DHT11 • Tempo Real</p>
+                </div>
+            </div>
+            <div id="statusBadge" class="status-badge offline">
+                <span class="status-dot"></span>
+                <span id="statusText">Conectando...</span>
+            </div>
+        </header>
+
+        <!-- ── Dashboard Grid ──────────────────────────────────── -->
+        <main class="dashboard-grid">
+            <!-- Temperatura -->
+            <div class="glass-card hero-temp" id="cardTemp">
+                <div class="card-label">
+                    <span class="icon">🌡️</span> Temperatura
+                </div>
+                <div class="hero-value-wrapper">
+                    <span class="hero-value" id="tempValue">--</span>
+                    <span class="hero-unit">°C</span>
+                </div>
+                <div class="gauge-container">
+                    <div class="gauge-bar">
+                        <div class="gauge-fill" id="tempGauge" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="gauge-labels">
+                    <span>0°C</span>
+                    <span>50°C</span>
+                </div>
+                <div class="temp-status confortavel" id="tempStatus">
+                    <span>✦</span> Confortável
+                </div>
+            </div>
+
+            <!-- Umidade -->
+            <div class="glass-card hero-humid" id="cardHumid">
+                <div class="card-label">
+                    <span class="icon">💧</span> Umidade
+                </div>
+                <div class="hero-value-wrapper">
+                    <span class="hero-value" id="humidValue">--</span>
+                    <span class="hero-unit">%</span>
+                </div>
+                <div class="gauge-container">
+                    <div class="gauge-bar">
+                        <div class="gauge-fill" id="humidGauge" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="gauge-labels">
+                    <span>0%</span>
+                    <span>100%</span>
+                </div>
+            </div>
+
+            <!-- Stats Row -->
+            <div class="stats-row">
+                <div class="stat-card" id="statMinTemp">
+                    <span class="stat-icon">❄️</span>
+                    <div class="stat-value" id="minTemp">--</div>
+                    <div class="stat-label">Mín. Temp</div>
+                </div>
+                <div class="stat-card" id="statMaxTemp">
+                    <span class="stat-icon">🔥</span>
+                    <div class="stat-value" id="maxTemp">--</div>
+                    <div class="stat-label">Máx. Temp</div>
+                </div>
+                <div class="stat-card" id="statAvgTemp">
+                    <span class="stat-icon">📊</span>
+                    <div class="stat-value" id="avgTemp">--</div>
+                    <div class="stat-label">Média Temp</div>
+                </div>
+                <div class="stat-card" id="statReadings">
+                    <span class="stat-icon">📡</span>
+                    <div class="stat-value" id="totalReadings">0</div>
+                    <div class="stat-label">Leituras</div>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div class="glass-card chart-section" id="chartSection">
+                <div class="chart-header">
+                    <div class="card-label" style="margin-bottom: 0;">
+                        <span class="icon">📈</span> Histórico
+                    </div>
+                    <div class="chart-tabs">
+                        <button class="chart-tab active" id="tabBoth" onclick="setChartMode('both')">Ambos</button>
+                        <button class="chart-tab" id="tabTemp" onclick="setChartMode('temp')">Temperatura</button>
+                        <button class="chart-tab" id="tabHumid" onclick="setChartMode('humid')">Umidade</button>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="historyChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Last Update -->
+            <div class="last-update">
+                Última atualização: <span id="lastUpdate">aguardando dados...</span>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ── Estado ────────────────────────────────────────────────────
+        const state = {
+            tempHistory: [],
+            humidHistory: [],
+            labels: [],
+            minTemp: Infinity,
+            maxTemp: -Infinity,
+            sumTemp: 0,
+            count: 0,
+            chartMode: 'both',
+            maxPoints: 50,
+        };
+
+        // ── Elementos DOM ─────────────────────────────────────────────
+        const dom = {
+            tempValue: document.getElementById('tempValue'),
+            humidValue: document.getElementById('humidValue'),
+            tempGauge: document.getElementById('tempGauge'),
+            humidGauge: document.getElementById('humidGauge'),
+            tempStatus: document.getElementById('tempStatus'),
+            minTemp: document.getElementById('minTemp'),
+            maxTemp: document.getElementById('maxTemp'),
+            avgTemp: document.getElementById('avgTemp'),
+            totalReadings: document.getElementById('totalReadings'),
+            statusBadge: document.getElementById('statusBadge'),
+            statusText: document.getElementById('statusText'),
+            lastUpdate: document.getElementById('lastUpdate'),
+        };
+
+        // ── Chart.js Setup ────────────────────────────────────────────
+        const ctx = document.getElementById('historyChart').getContext('2d');
+
+        const gradientTemp = ctx.createLinearGradient(0, 0, 0, 300);
+        gradientTemp.addColorStop(0, 'rgba(244, 63, 94, 0.25)');
+        gradientTemp.addColorStop(1, 'rgba(244, 63, 94, 0.0)');
+
+        const gradientHumid = ctx.createLinearGradient(0, 0, 0, 300);
+        gradientHumid.addColorStop(0, 'rgba(6, 182, 212, 0.25)');
+        gradientHumid.addColorStop(1, 'rgba(6, 182, 212, 0.0)');
+
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Temperatura (°C)',
+                        data: [],
+                        borderColor: '#f43f5e',
+                        backgroundColor: gradientTemp,
+                        borderWidth: 2.5,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBackgroundColor: '#f43f5e',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2,
+                    },
+                    {
+                        label: 'Umidade (%)',
+                        data: [],
+                        borderColor: '#06b6d4',
+                        backgroundColor: gradientHumid,
+                        borderWidth: 2.5,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBackgroundColor: '#06b6d4',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top',
+                        align: 'end',
+                        labels: {
+                            color: '#94a3b8',
+                            font: { family: 'Inter', size: 11, weight: '500' },
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            padding: 16,
+                            boxWidth: 8,
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(17, 24, 39, 0.95)',
+                        titleColor: '#f1f5f9',
+                        bodyColor: '#94a3b8',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        cornerRadius: 10,
+                        padding: 12,
+                        titleFont: { family: 'Inter', size: 12, weight: '600' },
+                        bodyFont: { family: 'Inter', size: 11 },
+                        displayColors: true,
+                        usePointStyle: true,
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: {
+                            color: 'rgba(255, 255, 255, 0.04)',
+                            drawBorder: false,
+                        },
+                        ticks: {
+                            color: '#64748b',
+                            font: { family: 'Inter', size: 10 },
+                            maxRotation: 0,
+                            maxTicksLimit: 10,
+                        },
+                    },
+                    y: {
+                        grid: {
+                            color: 'rgba(255, 255, 255, 0.04)',
+                            drawBorder: false,
+                        },
+                        ticks: {
+                            color: '#64748b',
+                            font: { family: 'Inter', size: 10 },
+                            padding: 8,
+                        },
+                    },
+                },
+                animation: {
+                    duration: 500,
+                    easing: 'easeOutQuart',
+                },
+            },
+        });
+
+        // ── Funções de Atualização ────────────────────────────────────
+
+        function getTemperaturaStatus(temp) {
+            if (temp < 15) return { classe: 'frio', texto: '❄️ Frio', emoji: '❄️' };
+            if (temp < 26) return { classe: 'confortavel', texto: '✦ Confortável', emoji: '✦' };
+            if (temp < 35) return { classe: 'quente', texto: '☀️ Quente', emoji: '☀️' };
+            return { classe: 'muito-quente', texto: '🔥 Muito Quente', emoji: '🔥' };
+        }
+
+        function animateValue(element, newValue) {
+            element.classList.remove('value-update');
+            void element.offsetWidth; // Trigger reflow
+            element.classList.add('value-update');
+        }
+
+        function updateDashboard(data) {
+            const temp = data.temperatura;
+            const humid = data.umidade;
+            const timestamp = data.timestamp;
+
+            if (temp === null || humid === null) return;
+
+            // ── Atualizar valores principais ──
+            dom.tempValue.textContent = temp.toFixed(1);
+            dom.humidValue.textContent = humid.toFixed(1);
+            animateValue(dom.tempValue);
+            animateValue(dom.humidValue);
+
+            // ── Gauges ──
+            const tempPercent = Math.min(100, Math.max(0, (temp / 50) * 100));
+            const humidPercent = Math.min(100, Math.max(0, humid));
+            dom.tempGauge.style.width = tempPercent + '%';
+            dom.humidGauge.style.width = humidPercent + '%';
+
+            // ── Status da temperatura ──
+            const status = getTemperaturaStatus(temp);
+            dom.tempStatus.className = 'temp-status ' + status.classe;
+            dom.tempStatus.innerHTML = `<span>${status.emoji}</span> ${status.texto.replace(/^.+\s/, '')}`;
+
+            // ── Estatísticas ──
+            state.count++;
+            state.sumTemp += temp;
+            if (temp < state.minTemp) state.minTemp = temp;
+            if (temp > state.maxTemp) state.maxTemp = temp;
+
+            dom.minTemp.textContent = state.minTemp.toFixed(1) + '°';
+            dom.maxTemp.textContent = state.maxTemp.toFixed(1) + '°';
+            dom.avgTemp.textContent = (state.sumTemp / state.count).toFixed(1) + '°';
+            dom.totalReadings.textContent = state.count;
+
+            animateValue(dom.minTemp);
+            animateValue(dom.maxTemp);
+            animateValue(dom.avgTemp);
+
+            // ── Histórico para gráfico ──
+            state.labels.push(timestamp);
+            state.tempHistory.push(temp);
+            state.humidHistory.push(humid);
+
+            if (state.labels.length > state.maxPoints) {
+                state.labels.shift();
+                state.tempHistory.shift();
+                state.humidHistory.shift();
+            }
+
+            updateChart();
+
+            // ── Última atualização ──
+            dom.lastUpdate.textContent = timestamp;
+
+            // ── Status da conexão ──
+            updateConnectionStatus(data);
+        }
+
+        function updateConnectionStatus(data) {
+            const badge = dom.statusBadge;
+            const text = dom.statusText;
+
+            if (data.modo === 'serial') {
+                badge.className = 'status-badge online';
+                text.textContent = `Serial • ${data.porta}`;
+            } else if (data.modo === 'simulação') {
+                badge.className = 'status-badge simulation';
+                text.textContent = 'Simulação';
+            } else {
+                badge.className = 'status-badge offline';
+                text.textContent = 'Desconectado';
+            }
+        }
+
+        function updateChart() {
+            chart.data.labels = [...state.labels];
+            chart.data.datasets[0].data = [...state.tempHistory];
+            chart.data.datasets[1].data = [...state.humidHistory];
+
+            // Visibilidade baseada na tab ativa
+            chart.data.datasets[0].hidden = state.chartMode === 'humid';
+            chart.data.datasets[1].hidden = state.chartMode === 'temp';
+
+            chart.update('none');
+        }
+
+        function setChartMode(mode) {
+            state.chartMode = mode;
+            document.querySelectorAll('.chart-tab').forEach(tab => tab.classList.remove('active'));
+            document.getElementById('tab' + mode.charAt(0).toUpperCase() + mode.slice(1)).classList.add('active');
+
+            if (mode === 'both') document.getElementById('tabBoth').classList.add('active');
+
+            updateChart();
+        }
+
+        // ── Server-Sent Events (SSE) ─────────────────────────────────
+        function connectSSE() {
+            const evtSource = new EventSource('/stream');
+
+            evtSource.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    updateDashboard(data);
+                } catch (e) {
+                    console.error('Erro ao parsear dados SSE:', e);
+                }
+            };
+
+            evtSource.onerror = function() {
+                console.warn('Conexão SSE perdida. Reconectando em 3s...');
+                dom.statusBadge.className = 'status-badge offline';
+                dom.statusText.textContent = 'Reconectando...';
+                evtSource.close();
+                setTimeout(connectSSE, 3000);
+            };
+        }
+
+        // ── Carregar histórico existente ──────────────────────────────
+        async function loadHistory() {
+            try {
+                const res = await fetch('/api/historico');
+                const data = await res.json();
+
+                data.forEach(entry => {
+                    state.labels.push(entry.timestamp);
+                    state.tempHistory.push(entry.temperatura);
+                    state.humidHistory.push(entry.umidade);
+                    state.count++;
+                    state.sumTemp += entry.temperatura;
+                    if (entry.temperatura < state.minTemp) state.minTemp = entry.temperatura;
+                    if (entry.temperatura > state.maxTemp) state.maxTemp = entry.temperatura;
+                });
+
+                if (data.length > 0) {
+                    const last = data[data.length - 1];
+                    dom.tempValue.textContent = last.temperatura.toFixed(1);
+                    dom.humidValue.textContent = last.umidade.toFixed(1);
+                    dom.minTemp.textContent = state.minTemp.toFixed(1) + '°';
+                    dom.maxTemp.textContent = state.maxTemp.toFixed(1) + '°';
+                    dom.avgTemp.textContent = (state.sumTemp / state.count).toFixed(1) + '°';
+                    dom.totalReadings.textContent = state.count;
+
+                    const tempPercent = Math.min(100, Math.max(0, (last.temperatura / 50) * 100));
+                    dom.tempGauge.style.width = tempPercent + '%';
+                    dom.humidGauge.style.width = Math.min(100, Math.max(0, last.umidade)) + '%';
+                }
+
+                updateChart();
+            } catch (e) {
+                console.warn('Não foi possível carregar histórico:', e);
+            }
+        }
+
+        // ── Inicialização ─────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', () => {
+            loadHistory().then(() => {
+                connectSSE();
+            });
+        });
+    </script>
+</body>
+</html>

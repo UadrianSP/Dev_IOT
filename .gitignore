@@ -1,0 +1,14 @@
+# Ambiente virtual Python
+Lib/
+Include/
+Scripts/
+pyvenv.cfg
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE
+.vscode/
+.idea/
